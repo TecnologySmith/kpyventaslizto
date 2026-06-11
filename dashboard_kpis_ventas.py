@@ -31,11 +31,13 @@ COLORES_ASESORES = {
 }
 PALETA = ['#6366f1', '#f59e0b', '#10b981', '#ef4444', '#3b82f6', '#ec4899']
 
+
 def clean_text_month_column(df, col_name):
     df = df.dropna(subset=[col_name]).copy()
     df['Fecha_Filtro'] = df[col_name].astype(str).str.strip().str.lower().map(MESES_MAP)
     df = df.dropna(subset=['Fecha_Filtro'])
     return df
+
 
 def process_ciclo_venta(df):
     df_part1 = df.iloc[:, 0:6].copy()
@@ -52,6 +54,7 @@ def process_ciclo_venta(df):
     df_combined['Días'] = pd.to_numeric(df_combined['Días'], errors='coerce')
     return df_combined
 
+
 def kpi_card(col, label, value, delta=None, color="#6366f1"):
     with col:
         st.markdown(f"""
@@ -62,6 +65,7 @@ def kpi_card(col, label, value, delta=None, color="#6366f1"):
             <div style="font-size:26px;font-weight:700;color:#111827;margin-top:4px">{value}</div>
             {"" if delta is None else f'<div style="font-size:12px;color:#10b981;margin-top:2px">{delta}</div>'}
         </div>""", unsafe_allow_html=True)
+
 
 # ─── UI ───────────────────────────────────────────────────────────────────────
 st.markdown("""
@@ -96,10 +100,10 @@ if uploaded_file is not None:
 
         tabs = st.tabs([f"📋 {s}" for s in sheet_names])
 
-        # ── 1. VENTAS VS META ────────────────────────────────────────────────
         for tab, sheet in zip(tabs, sheet_names):
             with tab:
 
+                # ── 1. VENTAS VS META ────────────────────────────────────────────────
                 if sheet == "Ventas vs Meta":
                     df_raw = pd.read_excel(uploaded_file, sheet_name=sheet)
                     df_clean = clean_text_month_column(df_raw, 'Mes')
@@ -110,7 +114,6 @@ if uploaded_file is not None:
 
                     st.subheader("Ventas vs Meta por Asesor")
 
-                    # KPIs rápidos
                     c1, c2, c3, c4 = st.columns(4)
                     total_ventas = df['Ventas '].sum()
                     total_meta = df['Meta '].sum()
@@ -120,7 +123,6 @@ if uploaded_file is not None:
                     kpi_card(c3, "Cumplimiento General", f"{cumplimiento_gral:.1%}", color="#10b981")
                     kpi_card(c4, "Meses registrados", str(df['Mes'].nunique()), color="#3b82f6")
 
-                    # Gráfico de barras agrupadas
                     df_melt = df.melt(
                         id_vars=['Mes', 'Asesor'],
                         value_vars=['Ventas ', 'Meta '],
@@ -138,7 +140,6 @@ if uploaded_file is not None:
                     fig1.update_layout(legend_title_text='', height=420)
                     st.plotly_chart(fig1, use_container_width=True)
 
-                    # Gráfico de gauge de cumplimiento por asesor
                     st.markdown("#### Cumplimiento por Asesor")
                     gcols = st.columns(df['Asesor'].nunique())
                     for idx, (asesor, grupo) in enumerate(df.groupby('Asesor')):
@@ -164,7 +165,6 @@ if uploaded_file is not None:
                         with gcols[idx]:
                             st.plotly_chart(fig_g, use_container_width=True)
 
-                    # Tabla resumen
                     with st.expander("📄 Ver tabla completa"):
                         st.dataframe(df.drop(columns=['Fecha_Filtro']), use_container_width=True)
 
@@ -201,7 +201,6 @@ if uploaded_file is not None:
                         st.plotly_chart(fig_line, use_container_width=True)
 
                     with col_b:
-                        # Torta: distribución de leads por asesor
                         leads_por_asesor = df.groupby('Asesor')['Leads'].sum().reset_index()
                         fig_pie = px.pie(
                             leads_por_asesor, values='Leads', names='Asesor',
@@ -213,7 +212,6 @@ if uploaded_file is not None:
                         fig_pie.update_layout(height=360)
                         st.plotly_chart(fig_pie, use_container_width=True)
 
-                    # Barras: Leads vs Cierres
                     df_lc = df.melt(id_vars=['Fecha', 'Asesor'], value_vars=['Leads', 'Cierres'],
                                     var_name='Métrica', value_name='Cantidad')
                     fig_bar = px.bar(
@@ -264,7 +262,6 @@ if uploaded_file is not None:
                         st.plotly_chart(fig_bar, use_container_width=True)
 
                     with col_b:
-                        # Torta: participación en ventas totales
                         ventas_asesor = df.groupby('Asesor')['Ventas Totales ($)'].sum().reset_index()
                         fig_pie = px.pie(
                             ventas_asesor, values='Ventas Totales ($)', names='Asesor',
@@ -276,7 +273,6 @@ if uploaded_file is not None:
                         fig_pie.update_layout(height=380)
                         st.plotly_chart(fig_pie, use_container_width=True)
 
-                    # Línea de tendencia del ticket promedio
                     fig_line = px.line(
                         df, x='Fecha', y='Ticket Promedio', color='Asesor', markers=True,
                         title="Tendencia del Ticket Promedio",
@@ -299,13 +295,38 @@ if uploaded_file is not None:
 
                     st.subheader("Ciclo de Venta — Análisis de Tiempos de Cierre")
 
-                    c1, c2, c3, c4 = st.columns(4)
-                    kpi_card(c1, "Promedio de Días", f"{df['Días'].mean():.1f} días", color="#6366f1")
-                    kpi_card(c2, "Mediana de Días", f"{df['Días'].median():.0f} días", color="#f59e0b")
-                    kpi_card(c3, "Cierre Más Rápido", f"{df['Días'].min():.0f} días", color="#10b981")
-                    kpi_card(c4, "Cierre Más Lento", f"{df['Días'].max():.0f} días", color="#ef4444")
+                    # Calcular métricas
+                    promedio = df['Días'].mean()
+                    mediana  = df['Días'].median()
+                    minimo   = df['Días'].min()
+                    maximo   = df['Días'].max()
 
-                    # Promedio de días por mes
+                    # Conteo EXACTO de clientes por valor
+                    cnt_promedio = int((df['Días'].round(1) == round(promedio, 1)).sum())
+                    cnt_mediana  = int((df['Días'] == mediana).sum())
+                    cnt_rapidos  = int((df['Días'] == minimo).sum())
+                    cnt_lentos   = int((df['Días'] == maximo).sum())
+
+                    # KPI cards con conteo de clientes en delta
+                    c1, c2, c3, c4 = st.columns(4)
+                    kpi_card(c1, "Promedio de Días",
+                             f"{promedio:.1f} días",
+                             delta=f"👥 {cnt_promedio} cliente(s) en {promedio:.1f} días",
+                             color="#6366f1")
+                    kpi_card(c2, "Mediana de Días",
+                             f"{mediana:.0f} días",
+                             delta=f"👥 {cnt_mediana} cliente(s) en {mediana:.0f} días",
+                             color="#f59e0b")
+                    kpi_card(c3, "Cierre Más Rápido",
+                             f"{minimo:.0f} días",
+                             delta=f"👥 {cnt_rapidos} cliente(s)",
+                             color="#10b981")
+                    kpi_card(c4, "Cierre Más Lento",
+                             f"{maximo:.0f} días",
+                             delta=f"👥 {cnt_lentos} cliente(s)",
+                             color="#ef4444")
+
+                    # Gráfico promedio de días por mes y asesor
                     df_avg = df.groupby(['Mes', 'Asesor'])['Días'].mean().reset_index()
                     fig_avg = px.bar(
                         df_avg, x='Mes', y='Días', color='Asesor',
@@ -315,6 +336,39 @@ if uploaded_file is not None:
                     )
                     fig_avg.update_layout(height=400)
                     st.plotly_chart(fig_avg, use_container_width=True)
+
+                    # ── Top 5 cierres más rápidos y más lentos ───────────────
+                    st.markdown("#### 🏆 Top 5 Cierres Más Rápidos vs Más Lentos")
+
+                    top_rapidos = df.nsmallest(5, 'Días')[['Cliente', 'Asesor', 'Mes', 'Días']].copy()
+                    top_rapidos['Tipo'] = '⚡ Más Rápido'
+
+                    top_lentos = df.nlargest(5, 'Días')[['Cliente', 'Asesor', 'Mes', 'Días']].copy()
+                    top_lentos['Tipo'] = '🐢 Más Lento'
+
+                    df_tops = pd.concat([top_rapidos, top_lentos], ignore_index=True)
+                    df_tops = df_tops.sort_values('Días')
+
+                    fig_tops = px.bar(
+                        df_tops,
+                        x='Días',
+                        y='Cliente',
+                        color='Tipo',
+                        orientation='h',
+                        text='Días',
+                        title="Top 5 Cierres Más Rápidos y Más Lentos",
+                        color_discrete_map={'⚡ Más Rápido': '#10b981', '🐢 Más Lento': '#ef4444'},
+                        hover_data=['Asesor', 'Mes'],
+                        template='plotly_white'
+                    )
+                    fig_tops.update_traces(texttemplate='%{text:.0f} días', textposition='outside')
+                    fig_tops.update_layout(
+                        height=420,
+                        yaxis={'categoryorder': 'total ascending'},
+                        xaxis_title="Días al Cierre",
+                        legend_title_text=''
+                    )
+                    st.plotly_chart(fig_tops, use_container_width=True)
 
                     with st.expander("📄 Ver detalle de clientes"):
                         st.dataframe(
@@ -352,7 +406,6 @@ if uploaded_file is not None:
                         st.plotly_chart(fig_bar, use_container_width=True)
 
                     with col_b:
-                        # Torta del último mes disponible
                         ultimo = df.iloc[-1]
                         fig_pie = px.pie(
                             values=[ultimo['Activas'], ultimo['Canceladas']],
